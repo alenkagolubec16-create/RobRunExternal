@@ -2,12 +2,12 @@
   "game": "ROB RUN",
   "unity": null,
   "input_sha256": {
-    "GameAssembly.dll": "179ffa488dd83598d67eacb991268c04230ceb839decac4bac1d923ec7cddc9c",
-    "global-metadata.dat": "ecfc50f5406fda756f3304f04f5331ff0768394b036ba37c1c3af7597ae11ecf"
+    "GameAssembly.dll": "03003754353ff08380dc8e91920f2c77f7977b370d413083acfe9b4bc65c18ab",
+    "global-metadata.dat": "23bed54126a2b89e9c78cfdbd59dc3be2bc14a5817823cf057cde33984618cc9"
   },
   "metadata_version": 39,
   "pe_preferred_base": "0x180000000",
-  "dump": "F:\\Game Dev\\Rob Run\\analysis\\dump-update-20261107-131900",
+  "dump": "C:\\Users\\Administrator\\Desktop\\dev\\dump\\robrun26615022",
   "fields": {
     "RR_OFF_WORLD_ENTITIES": {
       "value": 56,
@@ -307,97 +307,97 @@
   "missing": [],
   "static_field_globals": {
     "WorldModel": {
-      "rva": 136036160,
+      "rva": 136132296,
       "votes": 1,
       "methods_scanned": 20,
       "candidates": [
         {
-          "rva": 136036160,
+          "rva": 136132296,
           "votes": 1
         },
         {
-          "rva": 135786256,
+          "rva": 135882568,
           "votes": 1
         },
         {
-          "rva": 135801608,
+          "rva": 135898728,
           "votes": 1
         }
       ]
     },
     "BattleCameraModel": {
-      "rva": 136002712,
+      "rva": 136098848,
       "votes": 2,
       "methods_scanned": 17,
       "candidates": [
         {
-          "rva": 136002712,
+          "rva": 136098848,
           "votes": 2
         },
         {
-          "rva": 135622072,
+          "rva": 135731136,
           "votes": 1
         }
       ]
     },
     "WorldEntitiesModel": {
-      "rva": 136016200,
+      "rva": 136120080,
       "votes": 56,
       "methods_scanned": 347,
       "candidates": [
         {
-          "rva": 136016200,
+          "rva": 136120080,
           "votes": 56
         },
         {
-          "rva": 136015384,
+          "rva": 136119264,
           "votes": 28
         },
         {
-          "rva": 136188720,
+          "rva": 136284856,
           "votes": 5
         },
         {
-          "rva": 135439440,
+          "rva": 135540104,
           "votes": 4
         },
         {
-          "rva": 135858320,
+          "rva": 135962208,
           "votes": 4
         },
         {
-          "rva": 135304232,
+          "rva": 135401664,
           "votes": 4
         },
         {
-          "rva": 136274328,
+          "rva": 136376296,
           "votes": 3
         },
         {
-          "rva": 135189528,
+          "rva": 135291000,
           "votes": 3
         }
       ]
     },
     "BattleCharacterModel": {
-      "rva": 135786256,
+      "rva": 135882568,
       "votes": 1,
       "methods_scanned": 106,
       "candidates": [
         {
-          "rva": 135786256,
+          "rva": 135882568,
           "votes": 1
         },
         {
-          "rva": 135801608,
+          "rva": 135898728,
           "votes": 1
         },
         {
-          "rva": 136014160,
+          "rva": 136118048,
           "votes": 1
         },
         {
-          "rva": 135811384,
+          "rva": 135907576,
           "votes": 1
         }
       ]
