@@ -14,9 +14,9 @@ dist/
 *.sys
 *.log
 *.dmp
+resources/RC*
 
 # Keep the vendored WebView2 SDK (headers and import/static libraries).
-!2_src_port/WebView2SDK/**
 !third_party/webview2/**
 
 # Runtime state

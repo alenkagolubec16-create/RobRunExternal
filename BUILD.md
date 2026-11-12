@@ -1,195 +1,114 @@
-# Building and validating RRTool
+# Building RobRun
 
-All paths below are relative to `RRTool_Public` unless a command first changes
-directories. Build and inspect the user-mode overlay before studying privileged
-components. The included binaries are not evidence that a new source build passed.
+All commands run from the repository root in Windows PowerShell or `cmd.exe`.
+The build script initializes the MSVC environment itself; a Developer PowerShell
+is not required.
 
 ## Prerequisites
 
-| Component | Required tools or inputs |
+| Component | Required |
 |---|---|
-| Overlay | Windows x64, MSVC C/C++ tools and Windows SDK |
-| Menu at runtime | Microsoft Edge WebView2 Runtime |
-| WebView2 at build time | Bundled SDK in `2_src_port/WebView2SDK` |
-| Driver | MSVC x64 plus Windows Driver Kit headers and matching libraries |
-| Mapper | MSBuild, the v143 C++ toolset and Windows SDK |
-| Offset tools | Python 3 and external dump inputs described below |
+| Visual Studio | 2019, 2022, or 2026 with the x64 C++ workload |
+| Windows SDK | Installed with the C++ workload |
+| WDK | Windows Driver Kit 10 for the driver target |
+| PowerShell | Windows PowerShell 5.1 or PowerShell 7 |
+| WebView2 | Microsoft Edge WebView2 Runtime (runtime only, not a build input) |
+| Python 3 | Only for the offset tools |
 
-The overlay script searches VS 18 and VS 2022 Community/Professional in their
-standard installation paths and calls `vcvars64.bat`. It does not search every
-edition or custom path; adjust its detection list for another installation.
-The driver script has its own detection list and selects an installed MSVC
-toolset. It prefers WDK/SDK `10.0.26100.0`, with a fallback include-directory
-search. Confirm that the selected headers and x64 libraries belong together.
+`vswhere.exe` is used to locate Visual Studio, including prerelease and Build
+Tools installations. The driver target searches `Windows Kits\10\Include` for
+the newest version that contains `km\ntddk.h` and matching x64 kernel libraries.
 
-## Build the overlay
-
-From the project root in PowerShell:
+## Build commands
 
 ```powershell
-Push-Location .\2_src_port
-cmd /c build_port.bat
-Pop-Location
+# Build everything in Release
+.\build.cmd
+
+# Equivalent PowerShell entry point
+.\build.ps1 -Configuration Release -Target All
+
+# Build one component
+.\build.ps1 -Target Overlay
+.\build.ps1 -Target Driver
+.\build.ps1 -Target Mapper
+
+# Clean build and assemble dist/
+.\build.ps1 -Clean -Deploy
+
+# Debug build (overlay and driver; mapper uses the Debug configuration)
+.\build.ps1 -Configuration Debug -Target All
 ```
 
-The output is `2_src_port/RobRunPort.exe`. The script compiles the C reader,
-drawing, aim, geometry, scan and process helpers, plus the C++ GPU and WebView2
-hosts. `rc.exe` embeds `menu.html` and `app.manifest` into `app.res`.
-
-The build uses `/O2 /W3 /MT` for C and adds `/EHsc` for C++. The C/C++ runtime
-is linked statically. The WebView2 loader is linked through
-`WebView2Loader.dll.lib`, so **WebView2Loader.dll must remain beside the exe**.
-The script copies it when missing. WebView2 Runtime is a separate installation.
-The embedded menu needs no loose HTML file at runtime.
-
-## Check the overlay offline
+`build.cmd` forwards all arguments to `build.ps1`. If PowerShell execution policy
+blocks the script, invoke it with:
 
 ```powershell
-Push-Location .\2_src_port
-.\RobRunPort.exe --selftest --nohide --no-pause
-.\RobRunPort.exe --menu --nohide
-.\RobRunPort.exe --demo --nohide
-Pop-Location
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-For a GUI executable, PowerShell may return before the process exits. To wait
-for the self-test and inspect its exit code:
+## Targets and outputs
+
+| Target | Output | Notes |
+|---|---|---|
+| `Overlay` | `build/overlay/RobRun.exe` | Embeds `resources/menu.html`, manifest, and version resource |
+| `Overlay` | `build/overlay/WebView2Loader.dll` | Copied from the vendored SDK |
+| `Driver` | `build/driver/RobRun.sys` | Kernel transport, version resource embedded |
+| `Mapper` | `build/mapper/RobRunMapper.exe` | x64 only, default platform toolset |
+| `-Deploy` | `dist/` | Runtime files and `run.cmd` / `map-driver.cmd` |
+
+The overlay links the static C/C++ runtime. `WebView2Loader.dll` must stay beside
+`RobRun.exe`; the WebView2 Runtime is installed system-wide by Microsoft Edge.
+The menu HTML is embedded, so no loose HTML file is needed at runtime.
+
+The mapper project is x64-only and uses `$(DefaultPlatformToolset)`, which lets
+the same project build with VS 2019, 2022, or 2026. It writes to
+`build/mapper/` through project-relative output paths.
+
+## Driver build details
+
+The driver target compiles `src/driver/robrun_drv.c` with `/kernel`, includes
+the selected WDK kernel headers, and links against `ntoskrnl.lib`, `hal.lib`,
+and `wdmsec.lib`. The build does not install or load the driver. Mapping is a
+separate step performed by `RobRunMapper.exe`.
+
+## Offset headers
+
+`src/overlay/robrun_offsets.h` and `src/overlay/robrun_sdk_offsets.h` are
+generated and committed so a normal build needs no Python or game files. The
+tools and their inputs are described in [docs/OFFSETS.md](docs/OFFSETS.md).
+
+## Mapper
+
+`src/mapper/kdmapper` is a locally trimmed copy of kdmapper. It embeds the
+vulnerable Intel signed driver used to bootstrap kernel code, then maps the
+payload passed on the command line (default: `RobRun.sys` beside the mapper).
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for provenance and hashes.
+
+Build the mapper through the solution or the root script:
 
 ```powershell
-$check = Start-Process .\2_src_port\RobRunPort.exe `
-    -ArgumentList '--selftest','--nohide','--no-pause' `
-    -WorkingDirectory .\2_src_port -WindowStyle Hidden -Wait -PassThru
-$check.ExitCode
-Get-Content .\2_src_port\selftest.log
+.\build.ps1 -Target Mapper
 ```
 
-Exit code zero and `SELFTEST OK` mean the built-in checks passed. They cover
-configuration round trips, layout constants, projection and chain parsing.
-They do not verify the current game, driver, rig or server behavior. Menu/demo
-are interactive visual checks; see README for exercises. All modes use the
-same manifest and therefore request elevation. No game or driver is needed
-for these checks, and `--nohide` skips the startup visibility request.
-
-`--probe`, write tests, memory searches and other diagnostics have different
-requirements and side effects. Read their dispatch branches and implementations
-in `rr_esp.c` before running them.
-
-## Build the driver
+Direct MSBuild invocation is also supported:
 
 ```powershell
-Push-Location .\3_src_driver
-cmd /c build_driver.bat
-Pop-Location
+MSBuild .\src\mapper\kdmapper.sln /m /p:Configuration=Release /p:Platform=x64
 ```
-
-The script invokes MSVC with `/kernel` and links against WDK x64 libraries.
-It writes `x64/Release/driver.sys`, then copies that file to
-`3_src_driver/driver.sys`. It prints deployment commands but does not execute
-them. Building a driver does not load it.
-
-Study `SMX_CMD`, the IOCTL definitions and `SmxDispatch()` together
-with `rr_mem.c`: request packing, field meanings, size caps and reply layout
-must agree. METHOD_BUFFERED reuses the system buffer for request and reply,
-so the driver copies request fields before overwriting that storage.
-
-The included mapper loads a resident image without a normal unload lifecycle.
-Closing the overlay or rebuilding the source does not replace that image.
-The unload request removes access through the symbolic link; it does not unmap
-the driver. A fresh Windows boot is needed to clear the mapped image.
-
-## Build the mapper
-
-In a Visual Studio Developer PowerShell with the v143 toolset installed:
-
-```powershell
-MSBuild .\4_src_mapper\kd2_src\kdmapper.sln `
-    /p:Configuration=Release /p:Platform=x64 /m
-```
-
-The Release x64 project places `kdmapper.exe` in
-`4_src_mapper/kd2_src/build`. The runtime package names that artifact `kd2.exe`.
-The solution retains legacy channel blocks and upstream dependencies; those
-blocks are not a required overlay transport. Building is separate from mapping.
-
-## Runtime artifact map
-
-| Built or bundled file | Distribution location |
-|---|---|
-| `2_src_port/RobRunPort.exe` | `1_run/RobRunPort.exe` |
-| `2_src_port/WebView2Loader.dll` | `1_run/WebView2Loader.dll` |
-| `3_src_driver/driver.sys` | `1_run/driver.sys` and `1_run/kernel-mode.sys` |
-| `4_src_mapper/kd2_src/build/kdmapper.exe` | `1_run/kd2.exe` |
-
-Close an executable before replacing its deployed copy. Keep compatible driver
-and client builds together. The launch scripts are executable examples to read:
-`START.bat` checks files and launches the overlay, while `MAP-DRIVER.bat` performs
-mapping. `START-MASQ.bat` copies and renames an executable; it does not copy all
-runtime dependencies or verify successful operation. None is needed for offline
-source lessons.
-
-## Understand the offset inputs
-
-`robrun_offsets.h` and `robrun_sdk_offsets.h` are already included, so a normal
-overlay build needs neither Python nor external game files. Their hashes and
-source references identify the snapshots from which they were generated.
-
-The maintenance tools consume inputs that are **not included** in this public
-folder. Supply the exact dump and matching binary rather than reusing sample
-heap addresses or assuming that a matching field proves runtime compatibility.
-
-### CSV dump to base header
-
-`gen_offsets.py` needs `types.csv`, `fields.csv`, `methods.csv`, `manifest.json`
-and the matching `GameAssembly.dll`. The dump manifest's binary hash is checked.
-
-```powershell
-python .\tools\gen_offsets.py `
-    --root 'C:\Path\To\Game' `
-    --dump 'C:\Path\To\Dump' `
-    --header .\2_src_port\robrun_offsets.h
-```
-
-Always supply `--header`: the script retains a legacy default under the absent
-`2_src_cheat` directory. The report goes to `offsets/robrun_offsets.json`.
-Review every missing field and static-global candidate. Candidate vote counts
-do not identify active instances by themselves.
-
-### CppSDK to supplemental header
-
-`sdk_offsets.py` needs `Models.hpp`, `Battle.hpp`, `Game.hpp`, `Global.hpp`
-and the matching `DumpManifest.sha256` in that directory's parent. The manifest
-entries use paths such as `CppSDK/Models.hpp`.
-
-```powershell
-python .\tools\sdk_offsets.py --sdk 'C:\Path\To\CppSDK'
-python .\tools\sdk_offsets.py --sdk 'C:\Path\To\CppSDK' --check
-python .\tools\audit_unityentry_offsets.py `
-    --sdk 'C:\Path\To\CppSDK' `
-    --binary 'C:\Path\To\Game\GameAssembly.dll'
-```
-
-The first command rewrites the supplemental header and JSON report. `--check`
-compares them without writing. The audit compares managed fields across both
-headers, checks source fingerprints, and optionally checks the binary hash.
-Review mismatches before rebuilding. Native Unity offsets, generic payloads,
-method implementations and live object identities need separate verification.
-
-Rig headers were exported from offline assets by a tool not included here.
-`offsets/robrun_rig.json` preserves the palette and weighted/optional bone
-provenance. Do not manually reorder palette indices to address a runtime issue.
 
 ## Build troubleshooting
 
-| Error | Check |
+| Symptom | Check |
 |---|---|
-| `vcvars64.bat` or `cl.exe` missing | C++ workload and script installation paths |
-| `rc.exe` or Windows libraries missing | Windows SDK and initialized developer environment |
-| `ntddk.h` or kernel libraries missing | WDK installation and selected SDK version |
-| MSBuild cannot find v143 | Install that toolset or deliberately retarget the project |
-| WebView2 header or loader missing | Bundled SDK path and x64 loader files |
-| Python reports missing dump files | Explicit external input paths; dumps are not bundled |
-| Hash or field audit fails | Matching source snapshot, binary and generated artifacts |
+| `vswhere.exe not found` | Install Visual Studio with the C++ workload |
+| `vcvars64.bat` missing | Install the x64 C++ build tools |
+| `ntddk.h` missing | Install the WDK and the matching Windows SDK |
+| `MSB8020` platform toolset | The project now uses the default toolset; update Visual Studio or install the requested toolset |
+| `WebView2.h` missing | Restore `third_party/webview2/include` |
+| `WebView2Loader.dll.lib` missing | Restore the x64 files under `third_party/webview2/lib` |
+| Link errors for `d3d11.lib` or `dcomp.lib` | Install the Windows SDK desktop libraries |
+| Mapper output missing | Confirm the build used `Release|x64` and inspect `build/mapper/` |
 
-A successful compilation verifies source and link compatibility with the selected
-toolchain. Offline checks verify their stated cases. Neither establishes live-game
-compatibility or stability of a privileged operation.
+A successful build verifies source and link compatibility only. It does not
+verify live-game offsets or the behavior of a mapped kernel driver.
